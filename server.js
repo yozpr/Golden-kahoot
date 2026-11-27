@@ -87,6 +87,20 @@ function createApp(options = {}) {
           const saved = store.saveKahoot(body);
           return sendJson(res, 201, { kahoot: saved });
         }
+        if (method === 'POST' && pathname === '/api/kahoots/sync') {
+          const body = await readBody(req);
+          const merged = store.syncKahoots(body.kahoots || []);
+          return sendJson(res, 200, { kahoots: merged });
+        }
+        if (method === 'GET' && pathname === '/api/library/export') {
+          const kahoots = store.listKahoots();
+          const body = JSON.stringify({ exportedAt: new Date().toISOString(), kahoots }, null, 2);
+          res.writeHead(200, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Content-Disposition': 'attachment; filename="golden-kahoot-biblioteca.json"',
+          });
+          return res.end(body);
+        }
         const kahootMatch = pathname.match(/^\/api\/kahoots\/([^/]+)$/);
         if (kahootMatch) {
           const id = decodeURIComponent(kahootMatch[1]);

@@ -165,11 +165,47 @@
     };
   }
 
+  const LOCAL_LIB_KEY = 'golden_kahoot_library_v1';
+
+  function readLocalLibrary() {
+    try {
+      const raw = localStorage.getItem(LOCAL_LIB_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function writeLocalLibrary(kahoots) {
+    try {
+      localStorage.setItem(LOCAL_LIB_KEY, JSON.stringify(kahoots || []));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
   async function loadKahoots() {
     try {
       const data = await window.GoldenAPI.listKahoots();
-      state.kahoots = data.kahoots || [];
+      let serverKahoots = data.kahoots || [];
+      const localKahoots = readLocalLibrary();
+      const serverIds = new Set(serverKahoots.map((k) => k.id));
+      const missingOnServer = localKahoots.filter((k) => k && k.id && !serverIds.has(k.id));
+
+      if (missingOnServer.length > 0) {
+        const synced = await window.GoldenAPI.syncKahoots(missingOnServer);
+        serverKahoots = synced.kahoots || serverKahoots;
+        toast(`${missingOnServer.length} quiz(zes) restaurado(s) na Biblioteca!`);
+      }
+
+      state.kahoots = serverKahoots;
+      writeLocalLibrary(serverKahoots);
     } catch (err) {
+      const fallback = readLocalLibrary();
+      if (fallback.length > 0) {
+        state.kahoots = fallback;
+      }
       toast(err.message);
     }
   }
@@ -746,9 +782,10 @@
         <div class="page-header">
           <div>
             <h1 class="page-title">Biblioteca GOLDEN-Kahoot</h1>
-            <p style="opacity:0.85;margin-top:4px;">Apresenta um quiz ao vivo, pratica a solo ou cria o teu próprio desafio.</p>
+            <p style="opacity:0.85;margin-top:4px;">Apresenta um quiz ao vivo, pratica a solo ou cria o teu próprio desafio. <span style="color:var(--gold-bright);font-weight:700;">💾 Guardado automaticamente (Servidor + Local)</span></p>
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button class="btn btn-ghost" id="btn-export-library">⬇️ Exportar Biblioteca</button>
             <label class="btn btn-ghost" style="cursor:pointer;">
               📥 Importar JSON
               <input type="file" id="input-import-json" accept=".json" style="display:none;" />
@@ -1327,6 +1364,21 @@
       });
     }
 
+    const btnExportLib = document.getElementById('btn-export-library');
+    if (btnExportLib) {
+      btnExportLib.addEventListener('click', () => {
+        const blob = new Blob(
+          [JSON.stringify({ exportedAt: new Date().toISOString(), kahoots: state.kahoots }, null, 2)],
+          { type: 'application/json' }
+        );
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'golden-kahoot-biblioteca.json';
+        a.click();
+        toast('Biblioteca exportada!');
+      });
+    }
+
     const inputImport = document.getElementById('input-import-json');
     if (inputImport) {
       inputImport.addEventListener('change', async (e) => {
@@ -1334,9 +1386,18 @@
         if (!file) return;
         try {
           const parsed = JSON.parse(await file.text());
-          delete parsed.id;
-          await window.GoldenAPI.saveKahoot(parsed);
-          toast('Quiz importado com sucesso!');
+          const list = Array.isArray(parsed)
+            ? parsed
+            : Array.isArray(parsed.kahoots)
+              ? parsed.kahoots
+              : [parsed];
+          for (const item of list) {
+            if (!Array.isArray(parsed.kahoots) && !Array.isArray(parsed)) {
+              delete item.id;
+            }
+            await window.GoldenAPI.saveKahoot(item);
+          }
+          toast(`${list.length} quiz(zes) importado(s) para a Biblioteca!`);
           await loadKahoots();
           render();
         } catch (err) {
@@ -1395,7 +1456,9 @@
     document.querySelectorAll('[data-del-id]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         if (!confirm('Eliminar este quiz?')) return;
-        await window.GoldenAPI.deleteKahoot(btn.getAttribute('data-del-id'));
+        const delId = btn.getAttribute('data-del-id');
+        await window.GoldenAPI.deleteKahoot(delId);
+        writeLocalLibrary(readLocalLibrary().filter((item) => item.id !== delId));
         toast('Quiz eliminado.');
         await loadKahoots();
         render();
@@ -1633,8 +1696,13 @@
     if (btnSave) {
       btnSave.addEventListener('click', async () => {
         try {
-          await window.GoldenAPI.saveKahoot(k);
-          toast('GOLDEN-Kahoot guardado com sucesso!');
+          const res = await window.GoldenAPI.saveKahoot(k);
+          if (res?.kahoot) {
+            const local = readLocalLibrary().filter((item) => item.id !== res.kahoot.id);
+            local.unshift(res.kahoot);
+            writeLocalLibrary(local);
+          }
+          toast('GOLDEN-Kahoot guardado na Biblioteca!');
           navigate('library');
         } catch (err) {
           toast(err.message);

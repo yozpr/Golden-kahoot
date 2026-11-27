@@ -183,4 +183,41 @@ describe('GOLDEN-Kahoot E2E Flow', () => {
     p1.close();
     p2.close();
   });
+
+  it('syncs and exports the quiz library via REST', async () => {
+    const syncRes = await fetch(`${baseUrl}/api/kahoots/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        kahoots: [
+          {
+            id: 'restored-quiz-1',
+            title: 'Quiz Restaurado',
+            category: 'História',
+            updatedAt: new Date().toISOString(),
+            questions: [
+              {
+                type: 'true_false',
+                title: 'Portugal é na Europa.',
+                timeLimit: 10,
+                points: 1000,
+                options: [
+                  { text: 'Verdadeiro', correct: true },
+                  { text: 'Falso', correct: false },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    assert.equal(syncRes.status, 200);
+    const syncData = await syncRes.json();
+    assert.ok(syncData.kahoots.some((k) => k.id === 'restored-quiz-1'));
+
+    const exportRes = await fetch(`${baseUrl}/api/library/export`);
+    assert.equal(exportRes.status, 200);
+    const exportData = await exportRes.json();
+    assert.ok(exportData.kahoots.some((k) => k.id === 'restored-quiz-1'));
+  });
 });

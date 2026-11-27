@@ -30,6 +30,11 @@ window.GoldenAPI = {
     window.GoldenAPI.request(`/api/kahoots/${encodeURIComponent(id)}/duplicate`, { method: 'POST' }),
   deleteKahoot: (id) =>
     window.GoldenAPI.request(`/api/kahoots/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  syncKahoots: (kahoots) =>
+    window.GoldenAPI.request('/api/kahoots/sync', {
+      method: 'POST',
+      body: JSON.stringify({ kahoots }),
+    }),
 
   createGame: (kahootId, options = {}) =>
     window.GoldenAPI.request('/api/games', {

@@ -237,6 +237,26 @@ class DataStore {
     return normalized;
   }
 
+  syncKahoots(incomingList) {
+    if (!Array.isArray(incomingList)) return this.listKahoots();
+    const kahoots = this.listKahoots();
+    const byId = new Map(kahoots.map((k) => [k.id, k]));
+    const now = new Date().toISOString();
+
+    for (const item of incomingList) {
+      if (!item || !item.id || !Array.isArray(item.questions) || item.questions.length === 0) continue;
+      const existing = byId.get(item.id);
+      if (!existing || new Date(item.updatedAt || 0) > new Date(existing.updatedAt || 0)) {
+        const normalized = this._normalizeKahoot(item, item.updatedAt || now);
+        byId.set(normalized.id, normalized);
+      }
+    }
+
+    const merged = Array.from(byId.values());
+    this._writeJson(this.kahootsPath, merged);
+    return merged;
+  }
+
   duplicateKahoot(id) {
     const orig = this.getKahoot(id);
     if (!orig) return null;
