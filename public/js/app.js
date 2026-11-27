@@ -1815,7 +1815,7 @@
     state.hostResults = null;
     state.hostScoreboard = null;
     state.hostPodium = null;
-    state.hostShowQR = false;
+    state.hostShowQR = true;
 
     const ws = window.GoldenAPI.connectWS(
       (msg) => {
