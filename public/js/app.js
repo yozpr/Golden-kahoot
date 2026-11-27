@@ -1545,39 +1545,48 @@
       });
     }
 
+    const sendHost = (payload) => {
+      if (state.hostWs && state.hostWs.raw.readyState === WebSocket.OPEN) {
+        state.hostWs.sendJson(payload);
+      } else if (state.hostCredentials) {
+        toast('A restabelecer ligação de anfitrião...');
+        startHostSession(state.hostCredentials, payload);
+      }
+    };
+
     const btnHostStart = document.getElementById('btn-host-start');
     if (btnHostStart) {
       btnHostStart.addEventListener('click', () => {
         window.GoldenSound.stopLobbyMusic();
-        state.hostWs?.sendJson({ type: 'host:start' });
+        sendHost({ type: 'host:start' });
       });
     }
 
     const btnHostSkip = document.getElementById('btn-host-skip');
     if (btnHostSkip) {
-      btnHostSkip.addEventListener('click', () => state.hostWs?.sendJson({ type: 'host:skip' }));
+      btnHostSkip.addEventListener('click', () => sendHost({ type: 'host:skip' }));
     }
 
     const btnHostNext = document.getElementById('btn-host-next');
     if (btnHostNext) {
-      btnHostNext.addEventListener('click', () => state.hostWs?.sendJson({ type: 'host:next' }));
+      btnHostNext.addEventListener('click', () => sendHost({ type: 'host:next' }));
     }
 
     const btnHostEnd = document.getElementById('btn-host-end');
     if (btnHostEnd) {
-      btnHostEnd.addEventListener('click', () => state.hostWs?.sendJson({ type: 'host:end' }));
+      btnHostEnd.addEventListener('click', () => sendHost({ type: 'host:end' }));
     }
 
     const btnHostPrev = document.getElementById('btn-host-prev');
     if (btnHostPrev) {
-      btnHostPrev.addEventListener('click', () => state.hostWs?.sendJson({ type: 'host:prev' }));
+      btnHostPrev.addEventListener('click', () => sendHost({ type: 'host:prev' }));
     }
 
     const btnHostCancel = document.getElementById('btn-host-cancel');
     if (btnHostCancel) {
       btnHostCancel.addEventListener('click', () => {
         if (confirm('Cancelar a apresentação atual? Todos os jogadores serão desconectados da sala.')) {
-          state.hostWs?.sendJson({ type: 'host:cancel' });
+          sendHost({ type: 'host:cancel' });
         }
       });
     }
@@ -2112,8 +2121,9 @@
     state.playerWs = ws;
   }
 
-  function startHostSession(created) {
+  function startHostSession(created, pendingAction = null) {
     disconnectHost();
+    state.hostCredentials = created;
     state.hostResults = null;
     state.hostScoreboard = null;
     state.hostPodium = null;
@@ -2127,6 +2137,7 @@
           return;
         }
         if (msg.type === 'host:state') {
+          clearCountdown('host');
           state.hostSession = msg.state;
           state.route = 'host';
           if (msg.state.phase === 'lobby') window.GoldenSound.startLobbyMusic();
@@ -2195,6 +2206,9 @@
       },
       () => {
         ws.sendJson({ type: 'host:auth', pin: created.pin, hostToken: created.hostToken });
+        if (pendingAction) {
+          setTimeout(() => ws.sendJson(pendingAction), 80);
+        }
       }
     );
     state.hostWs = ws;

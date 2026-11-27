@@ -482,7 +482,19 @@ class GameManager {
       if (game.lastQuestionResults) {
         game.phase = 'question_results';
         this._broadcastHost(game, game.lastQuestionResults.hostPayload);
-        this._broadcastPlayers(game, (p) => game.lastQuestionResults.playerPayloads.get(p.id));
+        this._broadcastPlayers(game, (p) => game.lastQuestionResults.playerPayloads.get(p.id) || {
+          type: 'game:question_results',
+          questionIndex: game.currentQuestionIndex,
+          questionType: game.questions[game.currentQuestionIndex]?.type,
+          answered: false,
+          correct: false,
+          earned: 0,
+          score: p.score,
+          streak: p.streak,
+          rank: 1,
+          totalPlayers: game.players.size,
+          correctAnswers: [],
+        });
       }
       return;
     }

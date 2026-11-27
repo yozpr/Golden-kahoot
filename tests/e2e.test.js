@@ -189,7 +189,15 @@ describe('GOLDEN-Kahoot E2E Flow', () => {
     const q2HostRes = await host.nextMessage((m) => m.type === 'game:question_results');
     assert.equal(q2HostRes.isLastQuestion, true);
 
-    // 7. Podium
+    // 7. Podium -> step back (host:prev) -> results -> next -> Podium
+    host.send({ type: 'host:next' });
+    const podium1 = await host.nextMessage((m) => m.type === 'game:podium');
+    assert.equal(podium1.leaderboard[0].nickname, 'Joao');
+
+    host.send({ type: 'host:prev' });
+    const backToRes = await host.nextMessage((m) => m.type === 'game:question_results');
+    assert.equal(backToRes.questionIndex, 1);
+
     host.send({ type: 'host:next' });
     const podium = await host.nextMessage((m) => m.type === 'game:podium');
     assert.equal(podium.leaderboard[0].nickname, 'Joao');
