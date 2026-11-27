@@ -9,6 +9,14 @@
     '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><polygon points="12,2 22,12 12,22 2,12"/></svg>',
     '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><circle cx="12" cy="12" r="9"/></svg>',
     '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>',
+    '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><polygon points="12,2 15,9 22,9 16.5,14 18.5,21 12,17 5.5,21 7.5,14 2,9 9,9"/></svg>',
+    '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><polygon points="12,2 21,7 21,17 12,22 3,17 3,7"/></svg>',
+    '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><polygon points="12,2 22,9 18,21 6,21 2,9"/></svg>',
+    '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><path d="M12 21s-7.5-4.8-9.5-9.2C1 8.4 3.4 5 6.8 5c2 0 3.8 1.1 5.2 2.8C13.4 6.1 15.2 5 17.2 5 20.6 5 23 8.4 21.5 11.8 19.5 16.2 12 21 12 21z"/></svg>',
+    '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z"/></svg>',
+    '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><polygon points="12,2 22,12 12,22 2,12"/></svg>',
+    '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><circle cx="12" cy="12" r="9"/></svg>',
+    '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>',
   ];
 
   const PLAYER_AVATARS = [
@@ -477,13 +485,13 @@
             <span style="font-weight:800;">Pergunta ${(ps.questionIndex ?? 0) + 1}/${ps.totalQuestions}</span>
             <span style="font-weight:900;color:var(--gold-bright);">⏱ <span id="player-timer-val">${state.playerSecondsLeft}</span>s</span>
           </div>
-          <div class="player-controller-grid" style="grid-template-columns: ${count <= 2 ? '1fr 1fr' : 'repeat(2, 1fr)'};">
+          <div class="player-controller-grid" style="grid-template-columns: ${count <= 2 ? '1fr 1fr' : count > 4 ? 'repeat(auto-fit, minmax(150px, 1fr))' : 'repeat(2, 1fr)'};">
             ${Array.from({ length: count })
               .map(
                 (_, idx) => `
-              <button class="player-btn opt-${idx}" data-answer-idx="${idx}">
-                <span class="shape-icon" style="width:54px;height:54px;">${SHAPES[idx]}</span>
-                ${opts[idx]?.text ? `<span style="font-size:16px;opacity:0.95;">${esc(opts[idx].text)}</span>` : ''}
+              <button class="player-btn opt-${idx % 12}" data-answer-idx="${idx}">
+                <span class="shape-icon" style="width:48px;height:48px;">${SHAPES[idx % SHAPES.length]}</span>
+                ${opts[idx]?.text ? `<span style="font-size:15px;opacity:0.95;">${esc(opts[idx].text)}</span>` : ''}
               </button>
             `
               )
@@ -691,12 +699,12 @@
                 ? `<div class="question-header-card" style="background:rgba(255,255,255,0.14);color:#fff;">
                      <h3 style="font-size:22px;">${q.type === 'word_cloud' ? '☁️ Os jogadores estão a enviar palavras para a Nuvem...' : 'Os jogadores estão a escrever a resposta nos seus dispositivos...'}</h3>
                    </div>`
-                : `<div class="options-grid">
+                : `<div class="options-grid" style="${(q.options || []).length > 4 ? 'grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));' : ''}">
                      ${(q.options || [])
                        .map(
                          (opt, idx) => `
-                       <div class="option-tile opt-${idx}">
-                         <span class="shape-icon">${SHAPES[idx]}</span>
+                       <div class="option-tile opt-${idx % 12}">
+                         <span class="shape-icon">${SHAPES[idx % SHAPES.length]}</span>
                          <span>${esc(opt.text)}</span>
                        </div>
                      `
@@ -779,19 +787,19 @@
                         return `
                           <div class="result-bar-col">
                             <div class="result-bar-count">${c} ${isCorr ? '✅' : ''}</div>
-                            <div class="result-bar-fill opt-${idx}" style="height:${Math.max(10, pct)}%;"></div>
+                            <div class="result-bar-fill opt-${idx % 12}" style="height:${Math.max(10, pct)}%;"></div>
                           </div>
                         `;
                       })
                       .join('')}
                   </div>
-                  <div class="options-grid">
+                  <div class="options-grid" style="${(q.options || []).length > 4 ? 'grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));' : ''}">
                     ${(q.options || [])
                       .map((opt, idx) => {
                         const isCorr = q.type === 'poll' || correctIndices.has(idx);
                         return `
-                          <div class="option-tile opt-${idx} ${isCorr ? 'correct-highlight' : 'dimmed'}">
-                            <span class="shape-icon">${SHAPES[idx]}</span>
+                          <div class="option-tile opt-${idx % 12} ${isCorr ? 'correct-highlight' : 'dimmed'}">
+                            <span class="shape-icon">${SHAPES[idx % SHAPES.length]}</span>
                             <span style="flex:1;">${esc(opt.text)}</span>
                             ${correctIndices.has(idx) ? '<span>✅</span>' : ''}
                           </div>
@@ -1179,8 +1187,8 @@
                      ${(q.options || [])
                        .map(
                          (opt, idx) => `
-                       <div class="editor-option-card opt-${idx}">
-                         <span class="shape-icon">${SHAPES[idx]}</span>
+                       <div class="editor-option-card opt-${idx % 12}">
+                         <span class="shape-icon">${SHAPES[idx % SHAPES.length]}</span>
                          <input type="text" data-opt-text="${idx}" value="${esc(opt.text)}" placeholder="Opção ${idx + 1}" />
                          ${
                            q.type !== 'poll'
@@ -1189,11 +1197,23 @@
                                 </label>`
                              : ''
                          }
+                         ${
+                           q.type !== 'true_false' && (q.options || []).length > 2
+                             ? `<button type="button" class="btn btn-sm" style="background:rgba(0,0,0,0.3);color:#fff;padding:4px 8px;" data-del-opt="${idx}" title="Remover opção">✕</button>`
+                             : ''
+                         }
                        </div>
                      `
                        )
                        .join('')}
-                   </div>`
+                   </div>
+                   ${
+                     q.type !== 'true_false' && (q.options || []).length < (q.type === 'poll' ? 12 : 8)
+                       ? `<div style="display:flex;justify-content:flex-start;">
+                            <button type="button" id="btn-add-option" class="btn btn-blue btn-sm">+ Adicionar Opção (${(q.options || []).length}/${q.type === 'poll' ? 12 : 8})</button>
+                          </div>`
+                       : ''
+                   }`
             }
           </section>
         </div>
@@ -1854,6 +1874,28 @@
 
     const selPts = document.getElementById('ed-q-points');
     if (selPts) selPts.addEventListener('change', (e) => (q.points = Number(e.target.value)));
+
+    const btnAddOpt = document.getElementById('btn-add-option');
+    if (btnAddOpt) {
+      btnAddOpt.addEventListener('click', () => {
+        const maxOpts = q.type === 'poll' ? 12 : 8;
+        if (!q.options) q.options = [];
+        if (q.options.length < maxOpts) {
+          q.options.push({ text: `Opção ${q.options.length + 1}`, correct: false });
+          render();
+        }
+      });
+    }
+
+    document.querySelectorAll('[data-del-opt]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-del-opt'));
+        if (q.options && q.options.length > 2) {
+          q.options.splice(idx, 1);
+          render();
+        }
+      });
+    });
 
     document.querySelectorAll('[data-opt-text]').forEach((inp) => {
       inp.addEventListener('input', (e) => {

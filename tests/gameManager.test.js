@@ -139,4 +139,44 @@ describe('GameManager', () => {
     assert.equal(resMsg.wordCounts[1].count, 2);
     assert.equal(resMsg.wordCounts[1].word.toLowerCase(), 'união');
   });
+
+  it('supports custom poll questions with more than 4 answer options', () => {
+    const custom = store.saveKahoot({
+      title: 'Sondagem 6 Opções',
+      questions: [
+        {
+          type: 'poll',
+          title: 'Qual é o melhor dia para o evento?',
+          timeLimit: 20,
+          points: 0,
+          options: [
+            { text: 'Segunda' },
+            { text: 'Terça' },
+            { text: 'Quarta' },
+            { text: 'Quinta' },
+            { text: 'Sexta' },
+            { text: 'Sábado' },
+          ],
+        },
+      ],
+    });
+    assert.equal(custom.questions[0].options.length, 6);
+
+    const created = gm.createGame(custom.id);
+    const hostWs = makeMockSocket();
+    gm.authenticateHost(created.pin, created.hostToken, hostWs);
+
+    const p1 = makeMockSocket();
+    const p2 = makeMockSocket();
+    gm.joinPlayer({ pin: created.pin, nickname: 'P1', wsClient: p1 });
+    gm.joinPlayer({ pin: created.pin, nickname: 'P2', wsClient: p2 });
+
+    gm.handleMessage(hostWs, JSON.stringify({ type: 'host:start' }));
+    gm.handleMessage(p1, JSON.stringify({ type: 'player:answer', answerIndex: 4 }));
+    gm.handleMessage(p2, JSON.stringify({ type: 'player:answer', answerIndex: 5 }));
+
+    const resMsg = hostWs.sent.find((m) => m.type === 'game:question_results');
+    assert.equal(resMsg.counts.length, 6);
+    assert.deepEqual(resMsg.counts, [0, 0, 0, 0, 1, 1]);
+  });
 });

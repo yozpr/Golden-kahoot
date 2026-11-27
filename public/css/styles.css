@@ -1080,3 +1080,13 @@ body {
   color: var(--purple-dark);
   border-color: var(--white);
 }
+
+/* Extended colors for >4 options (Polls & Custom Quizzes) */
+.opt-4 { background: #7b2cbf; }
+.opt-5 { background: #009688; }
+.opt-6 { background: #ef6c00; }
+.opt-7 { background: #d81b60; }
+.opt-8 { background: #3949ab; }
+.opt-9 { background: #558b2f; }
+.opt-10 { background: #00838f; }
+.opt-11 { background: #6d4c41; }

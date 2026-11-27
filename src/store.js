@@ -346,8 +346,9 @@ class DataStore {
           correct: Boolean(o.correct),
         }));
       } else {
+        const maxOpts = type === 'poll' ? 12 : 8;
         const opts = Array.isArray(q.options) && q.options.length >= 2
-          ? q.options.slice(0, 4)
+          ? q.options.slice(0, maxOpts)
           : [
               { text: 'Opção A', correct: true },
               { text: 'Opção B', correct: false },
