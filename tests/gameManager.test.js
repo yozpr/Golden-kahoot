@@ -1,0 +1,93 @@
+'use strict';
+
+const { describe, it, beforeEach, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { DataStore } = require('../src/store');
+const { GameManager, calculateScore } = require('../src/gameManager');
+
+function makeMockSocket() {
+  const sent = [];
+  return {
+    readyState: 1,
+    sent,
+    sendJson(obj) {
+      sent.push(obj);
+      return true;
+    },
+  };
+}
+
+describe('calculateScore', () => {
+  it('returns 0 for incorrect answers or 0 basePoints', () => {
+    assert.equal(calculateScore({ correct: false, basePoints: 1000, responseTimeMs: 500, timeLimitMs: 20000, streak: 2 }), 0);
+    assert.equal(calculateScore({ correct: true, basePoints: 0, responseTimeMs: 500, timeLimitMs: 20000, streak: 3 }), 0);
+  });
+
+  it('awards speed-based points plus streak bonus', () => {
+    const fast = calculateScore({ correct: true, basePoints: 1000, responseTimeMs: 0, timeLimitMs: 20000, streak: 1 });
+    assert.equal(fast, 1000);
+
+    const halfTime = calculateScore({ correct: true, basePoints: 1000, responseTimeMs: 10000, timeLimitMs: 20000, streak: 1 });
+    assert.equal(halfTime, 750);
+
+    const withStreak = calculateScore({ correct: true, basePoints: 1000, responseTimeMs: 0, timeLimitMs: 20000, streak: 3 });
+    assert.equal(withStreak, 1200);
+  });
+});
+
+describe('GameManager', () => {
+  let tmpDir;
+  let store;
+  let gm;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'golden-kahoot-'));
+    store = new DataStore(tmpDir);
+    gm = new GameManager(store, { introDurationMs: 0 });
+  });
+
+  afterEach(() => {
+    gm.shutdown();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('creates a game with 6-digit PIN and handles join, duplicate names, lock, and kick', () => {
+    const created = gm.createGame('golden-demo-1');
+    assert.match(created.pin, /^\d{6}$/);
+
+    const hostWs = makeMockSocket();
+    assert.equal(gm.authenticateHost(created.pin, created.hostToken, hostWs), true);
+
+    const p1Ws = makeMockSocket();
+    const res1 = gm.joinPlayer({ pin: created.pin, nickname: 'Ana', wsClient: p1Ws });
+    assert.equal(res1.ok, true);
+    assert.equal(res1.player.nickname, 'Ana');
+
+    const p2Ws = makeMockSocket();
+    const dup = gm.joinPlayer({ pin: created.pin, nickname: 'ana', wsClient: p2Ws });
+    assert.equal(dup.ok, false);
+
+    gm.handleMessage(hostWs, JSON.stringify({ type: 'host:lock', locked: true }));
+    const lockedRes = gm.joinPlayer({ pin: created.pin, nickname: 'Pedro', wsClient: p2Ws });
+    assert.equal(lockedRes.ok, false);
+
+    gm.handleMessage(hostWs, JSON.stringify({ type: 'host:kick', playerId: res1.player.id }));
+    assert.equal(p1Ws.sent.some((m) => m.type === 'player:kicked'), true);
+  });
+
+  it('supports friendly name generation and team mode', () => {
+    const created = gm.createGame('golden-science-3', { friendlyNames: true, teamMode: true });
+    const p1Ws = makeMockSocket();
+    const p2Ws = makeMockSocket();
+    const r1 = gm.joinPlayer({ pin: created.pin, nickname: '__auto__', wsClient: p1Ws });
+    const r2 = gm.joinPlayer({ pin: created.pin, nickname: '__auto__', wsClient: p2Ws });
+    assert.equal(r1.ok, true);
+    assert.equal(r2.ok, true);
+    assert.notEqual(r1.player.nickname, r2.player.nickname);
+    assert.ok(r1.player.team);
+    assert.ok(r2.player.team);
+  });
+});

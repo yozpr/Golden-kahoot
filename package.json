@@ -1,0 +1,14 @@
+{
+  "name": "golden-kahoot",
+  "version": "1.0.0",
+  "description": "GOLDEN-Kahoot — Interactive real-time quiz platform replica of Kahoot!",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "MIT"
+}
