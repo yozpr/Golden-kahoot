@@ -11,6 +11,13 @@
     '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>',
   ];
 
+  const PLAYER_AVATARS = [
+    '🦊', '🐼', '🦁', '🐯', '🐸', '🦄',
+    '🐉', '🐙', '🦋', '🐝', '🦖', '🐧',
+    '🦉', '🐺', '🐨', '🐵', '🚀', '⚡',
+    '🔥', '👑', '🌟', '🎯', '🎮', '💎',
+  ];
+
   const state = {
     route: 'join', // join | login | library | creator | reports | host | player | solo
     adminUser: null,
@@ -23,8 +30,13 @@
     // Join / Player state
     joinStep: 'pin', // pin | nickname
     joinPin: '',
+    joinAvatar: '🦊',
     joinGameInfo: null,
     joinError: '',
+    editingProfile: false,
+    profileError: '',
+    draftNickname: '',
+    draftAvatar: '🦊',
     playerWs: null,
     playerSession: null, // { pin, playerId, nickname, team, score, streak, phase, ... }
     playerTimer: null,
@@ -323,6 +335,12 @@
                 ${esc(state.joinGameInfo?.kahootTitle || 'GOLDEN-Kahoot')} · PIN ${esc(state.joinPin)}
               </div>
               <form id="form-nickname" style="display:flex;flex-direction:column;gap:12px;">
+                <div class="emoji-library-label">Escolhe a tua figura (${esc(state.joinAvatar)})</div>
+                <div class="emoji-grid">
+                  ${PLAYER_AVATARS.map(
+                    (em) => `<button type="button" class="emoji-btn ${state.joinAvatar === em ? 'selected' : ''}" data-join-avatar="${em}">${em}</button>`
+                  ).join('')}
+                </div>
                 ${
                   state.joinGameInfo?.options?.friendlyNames
                     ? `<button type="button" id="btn-auto-nick" class="btn btn-gold">🎲 Gerar Nickname Aleatório</button>
@@ -363,7 +381,7 @@
 
     const topbar = `
       <div class="player-topbar">
-        <div>PIN: ${esc(ps.pin)} · <strong>${esc(ps.nickname)}</strong> ${ps.team ? `(${esc(ps.team)})` : ''}</div>
+        <div>PIN: ${esc(ps.pin)} · <strong>${esc(ps.avatar || '🦊')} ${esc(ps.nickname)}</strong> ${ps.team ? `(${esc(ps.team)})` : ''}</div>
         <div class="player-score-pill">${ps.score || 0} pts</div>
       </div>
     `;
@@ -373,13 +391,31 @@
         <div class="player-shell">
           ${topbar}
           <div class="player-center-screen">
-            <div style="font-size:48px;">🎉</div>
+            <div style="font-size:56px;">${esc(ps.avatar || '🦊')}</div>
             <h1 style="font-size:32px;font-weight:900;">Estás dentro!</h1>
-            <p style="font-size:18px;opacity:0.9;">Vês o teu nickname no ecrã principal?</p>
+            <p style="font-size:18px;opacity:0.9;">Vês o teu nome e figura no ecrã principal?</p>
             <div style="background:rgba(255,255,255,0.16);padding:12px 24px;border-radius:10px;font-weight:800;font-size:22px;border:2px solid var(--gold-bright);">
-              ${esc(ps.nickname)}
+              ${esc(ps.avatar || '🦊')} ${esc(ps.nickname)}
             </div>
-            <button id="btn-player-leave" class="btn btn-ghost btn-sm" style="margin-top:24px;">Sair do Jogo</button>
+            ${
+              state.editingProfile
+                ? `<div class="join-card" style="max-width:360px;margin-top:8px;">
+                     ${state.profileError ? `<div class="error-banner">${esc(state.profileError)}</div>` : ''}
+                     <div class="emoji-library-label">Biblioteca de Emojis (${esc(state.draftAvatar)})</div>
+                     <div class="emoji-grid">
+                       ${PLAYER_AVATARS.map(
+                         (em) => `<button type="button" class="emoji-btn ${state.draftAvatar === em ? 'selected' : ''}" data-draft-avatar="${em}">${em}</button>`
+                       ).join('')}
+                     </div>
+                     <input id="input-profile-nick" class="join-input" type="text" maxlength="20" value="${esc(state.draftNickname)}" placeholder="Novo nickname" />
+                     <div style="display:flex;gap:8px;">
+                       <button type="button" id="btn-cancel-profile" class="btn btn-sm" style="flex:1;background:#eee;color:#333;">Cancelar</button>
+                       <button type="button" id="btn-save-profile" class="btn btn-gold btn-sm" style="flex:1;">Guardar</button>
+                     </div>
+                   </div>`
+                : `<button id="btn-edit-profile" class="btn btn-gold btn-sm" style="margin-top:8px;">✏️ Alterar Nome e Figura</button>`
+            }
+            <button id="btn-player-leave" class="btn btn-ghost btn-sm" style="margin-top:16px;">Sair do Jogo</button>
           </div>
         </div>
       `;
@@ -585,7 +621,7 @@
                     .map(
                       (p) => `
                   <div class="player-chip ${p.connected ? '' : 'offline'}" data-kick-id="${esc(p.id)}" title="Clica para remover jogador">
-                    <span>${esc(p.nickname)}</span>
+                    <span>${esc(p.avatar || '🦊')} ${esc(p.nickname)}</span>
                     ${p.team ? `<span style="font-size:12px;opacity:0.85;">(${esc(p.team)})</span>` : ''}
                   </div>
                 `
@@ -747,7 +783,7 @@
                 .map(
                   (p, idx) => `
                 <div class="scoreboard-row ${idx === 0 ? 'top-1' : ''}">
-                  <span>#${idx + 1} ${esc(p.nickname)} ${p.streak > 1 ? `🔥${p.streak}` : ''}</span>
+                  <span>#${idx + 1} ${esc(p.avatar || '🦊')} ${esc(p.nickname)} ${p.streak > 1 ? `🔥${p.streak}` : ''}</span>
                   <span>${p.score} pts</span>
                 </div>
               `
@@ -787,21 +823,21 @@
 
             <div class="podium-stage">
               <div class="podium-col">
-                <div class="podium-name">${second ? esc(second.nickname) : '—'}</div>
+                <div class="podium-name">${second ? `${esc(second.avatar || '🦊')} ${esc(second.nickname)}` : '—'}</div>
                 <div class="podium-block podium-2">
                   <div style="font-size:34px;">🥈</div>
                   <div>${second ? `${second.score} pts` : ''}</div>
                 </div>
               </div>
               <div class="podium-col">
-                <div class="podium-name" style="color:var(--gold-bright);font-size:24px;">${first ? esc(first.nickname) : '—'}</div>
+                <div class="podium-name" style="color:var(--gold-bright);font-size:24px;">${first ? `${esc(first.avatar || '🦊')} ${esc(first.nickname)}` : '—'}</div>
                 <div class="podium-block podium-1">
                   <div style="font-size:44px;">🥇</div>
                   <div style="font-size:22px;">${first ? `${first.score} pts` : ''}</div>
                 </div>
               </div>
               <div class="podium-col">
-                <div class="podium-name">${third ? esc(third.nickname) : '—'}</div>
+                <div class="podium-name">${third ? `${esc(third.avatar || '🦊')} ${esc(third.nickname)}` : '—'}</div>
                 <div class="podium-block podium-3">
                   <div style="font-size:32px;">🥉</div>
                   <div>${third ? `${third.score} pts` : ''}</div>
@@ -1306,19 +1342,68 @@
       });
     }
 
+    document.querySelectorAll('[data-join-avatar]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.joinAvatar = btn.getAttribute('data-join-avatar');
+        render();
+      });
+    });
+
     const formNick = document.getElementById('form-nickname');
     if (formNick) {
       formNick.addEventListener('submit', (e) => {
         e.preventDefault();
         const nick = document.getElementById('input-nickname')?.value.trim();
-        connectAsPlayer(state.joinPin, nick);
+        connectAsPlayer(state.joinPin, nick, state.joinAvatar);
       });
     }
 
     const btnAutoNick = document.getElementById('btn-auto-nick');
     if (btnAutoNick) {
       btnAutoNick.addEventListener('click', () => {
-        connectAsPlayer(state.joinPin, '__auto__');
+        connectAsPlayer(state.joinPin, '__auto__', state.joinAvatar);
+      });
+    }
+
+    const btnEditProfile = document.getElementById('btn-edit-profile');
+    if (btnEditProfile) {
+      btnEditProfile.addEventListener('click', () => {
+        state.editingProfile = true;
+        state.profileError = '';
+        state.draftNickname = state.playerSession?.nickname || '';
+        state.draftAvatar = state.playerSession?.avatar || '🦊';
+        render();
+      });
+    }
+
+    document.querySelectorAll('[data-draft-avatar]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const inp = document.getElementById('input-profile-nick');
+        if (inp) state.draftNickname = inp.value;
+        state.draftAvatar = btn.getAttribute('data-draft-avatar');
+        render();
+      });
+    });
+
+    const btnCancelProfile = document.getElementById('btn-cancel-profile');
+    if (btnCancelProfile) {
+      btnCancelProfile.addEventListener('click', () => {
+        state.editingProfile = false;
+        state.profileError = '';
+        render();
+      });
+    }
+
+    const btnSaveProfile = document.getElementById('btn-save-profile');
+    if (btnSaveProfile) {
+      btnSaveProfile.addEventListener('click', () => {
+        const nick = document.getElementById('input-profile-nick')?.value.trim();
+        state.draftNickname = nick || '';
+        state.playerWs?.sendJson({
+          type: 'player:update_profile',
+          nickname: nick,
+          avatar: state.draftAvatar,
+        });
       });
     }
 
@@ -1800,7 +1885,7 @@
   }
 
   // ==================== WEBSOCKET HANDLERS ====================
-  function connectAsPlayer(pin, nickname) {
+  function connectAsPlayer(pin, nickname, avatar) {
     disconnectPlayer();
     state.joinError = '';
     const ws = window.GoldenAPI.connectWS(
@@ -1812,10 +1897,13 @@
           return;
         }
         if (msg.type === 'player:joined') {
+          state.editingProfile = false;
+          state.profileError = '';
           state.playerSession = {
             pin: msg.game.pin,
             playerId: msg.player.id,
             nickname: msg.player.nickname,
+            avatar: msg.player.avatar || '🦊',
             team: msg.player.team,
             score: msg.state.score,
             phase: msg.state.phase,
@@ -1831,6 +1919,21 @@
         }
         const ps = state.playerSession;
         if (!ps) return;
+
+        if (msg.type === 'player:profile_updated') {
+          ps.nickname = msg.player.nickname;
+          ps.avatar = msg.player.avatar;
+          state.editingProfile = false;
+          state.profileError = '';
+          toast('Nome e figura atualizados!');
+          render();
+          return;
+        }
+        if (msg.type === 'player:profile_error') {
+          state.profileError = msg.message;
+          render();
+          return;
+        }
 
         if (msg.type === 'player:kicked') {
           toast(msg.message);
@@ -1892,7 +1995,7 @@
         }
       },
       () => {
-        ws.sendJson({ type: 'player:join', pin, nickname });
+        ws.sendJson({ type: 'player:join', pin, nickname, avatar });
       }
     );
     state.playerWs = ws;

@@ -90,4 +90,20 @@ describe('GameManager', () => {
     assert.ok(r1.player.team);
     assert.ok(r2.player.team);
   });
+
+  it('allows players to update nickname and emoji avatar in real time', () => {
+    const created = gm.createGame('golden-demo-1');
+    const hostWs = makeMockSocket();
+    gm.authenticateHost(created.pin, created.hostToken, hostWs);
+
+    const p1Ws = makeMockSocket();
+    const r1 = gm.joinPlayer({ pin: created.pin, nickname: 'Joao', avatar: '🦊', wsClient: p1Ws });
+    assert.equal(r1.player.avatar, '🦊');
+
+    gm.handleMessage(p1Ws, JSON.stringify({ type: 'player:update_profile', nickname: 'SuperJoao', avatar: '🚀' }));
+    assert.equal(r1.player.nickname, 'SuperJoao');
+    assert.equal(r1.player.avatar, '🚀');
+    assert.equal(p1Ws.sent.some((m) => m.type === 'player:profile_updated' && m.player.avatar === '🚀'), true);
+    assert.equal(hostWs.sent.some((m) => m.type === 'host:players' && m.players[0].nickname === 'SuperJoao'), true);
+  });
 });

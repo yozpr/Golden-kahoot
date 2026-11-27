@@ -1014,3 +1014,39 @@ body {
     gap: 8px;
   }
 }
+
+/* Emoji Avatar Library */
+.emoji-library-label {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--gray-600);
+  text-align: left;
+}
+
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+
+.emoji-btn {
+  border: 2px solid var(--gray-200);
+  background: var(--gray-100);
+  border-radius: 8px;
+  font-size: 22px;
+  padding: 6px 0;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.emoji-btn:hover {
+  transform: scale(1.08);
+  background: #fff8d6;
+}
+
+.emoji-btn.selected {
+  border-color: var(--purple-main);
+  background: #ffe680;
+  box-shadow: 0 0 0 2px var(--gold-main);
+}

@@ -153,7 +153,7 @@ class GameManager {
     return true;
   }
 
-  joinPlayer({ pin, nickname, playerId, wsClient }) {
+  joinPlayer({ pin, nickname, avatar, playerId, wsClient }) {
     const cleanPin = String(pin || '').trim();
     const game = this.games.get(cleanPin);
     if (!game) {
@@ -215,9 +215,12 @@ class GameManager {
       ? TEAMS[game.players.size % TEAMS.length]
       : null;
 
+    const cleanAvatar = String(avatar || '🦊').trim().slice(0, 8) || '🦊';
+
     const player = {
       id,
       nickname: finalName,
+      avatar: cleanAvatar,
       team,
       score: 0,
       streak: 0,
@@ -273,6 +276,7 @@ class GameManager {
       const res = this.joinPlayer({
         pin: msg.pin,
         nickname: msg.nickname,
+        avatar: msg.avatar,
         playerId: msg.playerId,
         wsClient,
       });
@@ -396,6 +400,39 @@ class GameManager {
   }
 
   _handlePlayerAction(game, playerId, msg) {
+    if (msg.type === 'player:update_profile') {
+      const player = game.players.get(playerId);
+      if (!player) return;
+
+      const nextName = msg.nickname !== undefined ? String(msg.nickname).trim().slice(0, 20) : player.nickname;
+      const nextAvatar = msg.avatar !== undefined ? (String(msg.avatar).trim().slice(0, 8) || player.avatar) : player.avatar;
+
+      if (!nextName) {
+        player.ws?.sendJson({ type: 'player:profile_error', message: 'O nickname não pode estar vazio.' });
+        return;
+      }
+
+      const conflict = Array.from(game.players.values()).some(
+        (p) => p.id !== playerId && p.nickname.toLowerCase() === nextName.toLowerCase()
+      );
+      if (conflict) {
+        player.ws?.sendJson({ type: 'player:profile_error', message: 'Esse nickname já está em uso.' });
+        return;
+      }
+
+      player.nickname = nextName;
+      player.avatar = nextAvatar;
+      player.ws?.sendJson({
+        type: 'player:profile_updated',
+        player: this._publicPlayer(player),
+      });
+      this._broadcastHost(game, {
+        type: 'host:players',
+        players: this._listPublicPlayers(game),
+      });
+      return;
+    }
+
     if (msg.type !== 'player:answer') return;
     if (game.phase !== 'question') return;
 
@@ -696,6 +733,7 @@ class GameManager {
       .map((p) => ({
         id: p.id,
         nickname: p.nickname,
+        avatar: p.avatar || '🦊',
         team: p.team,
         score: p.score,
         streak: p.streak,
@@ -727,6 +765,7 @@ class GameManager {
     return {
       id: p.id,
       nickname: p.nickname,
+      avatar: p.avatar || '🦊',
       team: p.team,
       score: p.score,
       connected: p.connected,
