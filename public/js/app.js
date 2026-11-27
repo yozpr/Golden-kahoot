@@ -12,7 +12,10 @@
   ];
 
   const state = {
-    route: 'join', // join | library | creator | reports | host | player | solo
+    route: 'join', // join | login | library | creator | reports | host | player | solo
+    adminUser: null,
+    pendingRoute: null,
+    loginError: '',
     kahoots: [],
     reports: [],
     searchQuery: '',
@@ -120,6 +123,17 @@
   function navigate(route, params = {}) {
     if (route !== 'host') disconnectHost();
     if (route !== 'player') disconnectPlayer();
+
+    const adminRoutes = ['library', 'creator', 'reports', 'solo'];
+    if (adminRoutes.includes(route) && !state.adminUser) {
+      state.pendingRoute = route;
+      state.loginError = '';
+      state.route = 'login';
+      window.location.hash = '#/login';
+      render();
+      return;
+    }
+
     state.route = route;
     window.location.hash = `#/${route}`;
 
@@ -232,9 +246,47 @@
           <button class="nav-btn ${state.route === 'library' ? 'active' : ''}" data-nav="library">Biblioteca</button>
           <button class="nav-btn ${state.route === 'creator' ? 'active' : ''}" data-nav="creator">+ Criar</button>
           <button class="nav-btn ${state.route === 'reports' ? 'active' : ''}" data-nav="reports">Relatórios</button>
+          ${
+            state.adminUser
+              ? `<span style="font-size:12px;font-weight:800;color:var(--gold-bright);padding:0 6px;">👑 ${esc(state.adminUser.email)}</span>
+                 <button class="nav-btn" id="btn-admin-logout">Sair</button>`
+              : `<button class="nav-btn ${state.route === 'login' ? 'active' : ''}" data-nav="login">🔐 Admin</button>`
+          }
           <button class="nav-btn" id="btn-toggle-sound" title="Som">${muted ? '🔇 Mudo' : '🔊 Som'}</button>
         </nav>
       </header>
+    `;
+  }
+
+  // ==================== ADMIN LOGIN VIEW ====================
+  function renderLoginView() {
+    return `
+      ${renderNavbar()}
+      <main class="join-page">
+        <div class="join-card" style="max-width:380px;padding:28px;">
+          <h2 style="font-size:22px;font-weight:900;color:var(--purple-dark);">🔐 Acesso Administrador</h2>
+          <p style="font-size:13px;color:#666;">Apenas o administrador pode criar, editar e apresentar quizzes.</p>
+          ${state.loginError ? `<div class="error-banner">${esc(state.loginError)}</div>` : ''}
+          <form id="form-admin-login" style="display:flex;flex-direction:column;gap:12px;">
+            <input
+              id="input-admin-email"
+              class="form-control"
+              type="email"
+              placeholder="Email do administrador"
+              required
+              autofocus
+            />
+            <input
+              id="input-admin-pass"
+              class="form-control"
+              type="password"
+              placeholder="Password"
+              required
+            />
+            <button type="submit" class="btn btn-gold">Entrar como Admin</button>
+          </form>
+        </div>
+      </main>
     `;
   }
 
@@ -292,9 +344,13 @@
         </div>
 
         <div class="join-footer">
-          <button data-nav="library">📚 Explorar Quizzes &amp; Apresentar</button>
-          <button data-nav="creator">✨ Criar Novo Quiz</button>
-          <button data-nav="reports">📊 Ver Relatórios</button>
+          ${
+            state.adminUser
+              ? `<button data-nav="library">📚 Biblioteca &amp; Apresentar</button>
+                 <button data-nav="creator">✨ Criar Novo Quiz</button>
+                 <button data-nav="reports">📊 Ver Relatórios</button>`
+              : `<button data-nav="login">🔐 Acesso Administrador</button>`
+          }
         </div>
       </main>
     `;
@@ -1161,6 +1217,7 @@
   function render() {
     let html = '';
     if (state.route === 'join') html = renderJoinView();
+    else if (state.route === 'login') html = renderLoginView();
     else if (state.route === 'player') html = renderPlayerView();
     else if (state.route === 'host') html = renderHostView();
     else if (state.route === 'library') html = renderLibraryView();
@@ -1182,6 +1239,37 @@
       soundBtn.addEventListener('click', () => {
         window.GoldenSound.toggleMute();
         render();
+      });
+    }
+
+    const logoutBtn = document.getElementById('btn-admin-logout');
+    if (logoutBtn) {
+      logoutBtn.addEventListener('click', () => {
+        window.GoldenAPI.clearToken();
+        state.adminUser = null;
+        toast('Sessão de administrador terminada.');
+        navigate('join');
+      });
+    }
+
+    const formLogin = document.getElementById('form-admin-login');
+    if (formLogin) {
+      formLogin.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const email = document.getElementById('input-admin-email').value.trim();
+        const password = document.getElementById('input-admin-pass').value;
+        state.loginError = '';
+        try {
+          const data = await window.GoldenAPI.login(email, password);
+          state.adminUser = data.user;
+          toast(`Bem-vindo, ${data.user.email}!`);
+          const target = state.pendingRoute || 'library';
+          state.pendingRoute = null;
+          navigate(target);
+        } catch (err) {
+          state.loginError = err.message;
+          render();
+        }
       });
     }
 
@@ -1894,16 +1982,27 @@
   }
 
   // ==================== INIT ====================
-  const urlParams = new URLSearchParams(window.location.search);
-  const prefillPin = urlParams.get('pin');
-  if (prefillPin) {
-    state.joinPin = prefillPin;
-  }
+  (async function init() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const prefillPin = urlParams.get('pin');
+    if (prefillPin) {
+      state.joinPin = prefillPin;
+    }
 
-  const hashRoute = window.location.hash.replace('#/', '');
-  if (['library', 'creator', 'reports'].includes(hashRoute)) {
-    navigate(hashRoute);
-  } else {
-    render();
-  }
+    if (window.GoldenAPI.getToken()) {
+      try {
+        const me = await window.GoldenAPI.me();
+        state.adminUser = me.user;
+      } catch {
+        window.GoldenAPI.clearToken();
+      }
+    }
+
+    const hashRoute = window.location.hash.replace('#/', '');
+    if (['library', 'creator', 'reports', 'login'].includes(hashRoute)) {
+      navigate(hashRoute);
+    } else {
+      render();
+    }
+  })();
 })();

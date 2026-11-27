@@ -74,16 +74,35 @@ describe('GOLDEN-Kahoot E2E Flow', () => {
   });
 
   it('runs a full multiplayer game from REST creation to podium and saved report', async () => {
-    // 1. Health check
+    // 1. Health check & Admin auth enforcement
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     const health = await healthRes.json();
     assert.equal(health.app, 'GOLDEN-Kahoot');
 
-    // 2. Create custom kahoot via REST
-    const createKRes = await fetch(`${baseUrl}/api/kahoots`, {
+    const unauthRes = await fetch(`${baseUrl}/api/kahoots`, { method: 'POST', body: '{}' });
+    assert.equal(unauthRes.status, 401);
+
+    const badLogin = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'Geral@goldenclub.pt', password: 'wrong' }),
+    });
+    assert.equal(badLogin.status, 401);
+
+    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'Geral@goldenclub.pt', password: '1234' }),
+    });
+    assert.equal(loginRes.status, 200);
+    const { token } = await loginRes.json();
+    const authHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+
+    // 2. Create custom kahoot via REST (Admin)
+    const createKRes = await fetch(`${baseUrl}/api/kahoots`, {
+      method: 'POST',
+      headers: authHeaders,
       body: JSON.stringify({
         title: 'E2E Quiz',
         category: 'Testes',
@@ -111,14 +130,18 @@ describe('GOLDEN-Kahoot E2E Flow', () => {
     assert.equal(createKRes.status, 201);
     const { kahoot } = await createKRes.json();
 
-    // 3. Create live game
+    // 3. Create live game (Admin)
     const gameRes = await fetch(`${baseUrl}/api/games`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({ kahootId: kahoot.id }),
     });
     assert.equal(gameRes.status, 201);
     const createdGame = await gameRes.json();
+
+    // Public PIN lookup works for guests without token
+    const pinInfoRes = await fetch(`${baseUrl}/api/games/${createdGame.pin}`);
+    assert.equal(pinInfoRes.status, 200);
 
     // 4. Connect Host + 2 Players via WebSocket
     const host = await connectWsClient(wsUrl);
@@ -172,8 +195,10 @@ describe('GOLDEN-Kahoot E2E Flow', () => {
     assert.equal(podium.leaderboard[0].nickname, 'Joao');
     assert.ok(podium.reportId);
 
-    // 8. Verify saved report via REST
-    const repRes = await fetch(`${baseUrl}/api/reports/${podium.reportId}`);
+    // 8. Verify saved report via REST (Admin)
+    const repRes = await fetch(`${baseUrl}/api/reports/${podium.reportId}`, {
+      headers: authHeaders,
+    });
     assert.equal(repRes.status, 200);
     const { report } = await repRes.json();
     assert.equal(report.playerCount, 2);
@@ -185,9 +210,17 @@ describe('GOLDEN-Kahoot E2E Flow', () => {
   });
 
   it('syncs and exports the quiz library via REST', async () => {
-    const syncRes = await fetch(`${baseUrl}/api/kahoots/sync`, {
+    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'Geral@goldenclub.pt', password: '1234' }),
+    });
+    const { token } = await loginRes.json();
+    const authHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+
+    const syncRes = await fetch(`${baseUrl}/api/kahoots/sync`, {
+      method: 'POST',
+      headers: authHeaders,
       body: JSON.stringify({
         kahoots: [
           {
@@ -215,7 +248,9 @@ describe('GOLDEN-Kahoot E2E Flow', () => {
     const syncData = await syncRes.json();
     assert.ok(syncData.kahoots.some((k) => k.id === 'restored-quiz-1'));
 
-    const exportRes = await fetch(`${baseUrl}/api/library/export`);
+    const exportRes = await fetch(`${baseUrl}/api/library/export`, {
+      headers: authHeaders,
+    });
     assert.equal(exportRes.status, 200);
     const exportData = await exportRes.json();
     assert.ok(exportData.kahoots.some((k) => k.id === 'restored-quiz-1'));

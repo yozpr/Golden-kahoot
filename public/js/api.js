@@ -1,16 +1,52 @@
 // REST & WebSocket client for GOLDEN-Kahoot
+const ADMIN_TOKEN_KEY = 'golden_kahoot_admin_token';
+
 window.GoldenAPI = {
+  getToken: () => {
+    try {
+      return localStorage.getItem(ADMIN_TOKEN_KEY) || '';
+    } catch {
+      return '';
+    }
+  },
+  setToken: (token) => {
+    try {
+      if (token) localStorage.setItem(ADMIN_TOKEN_KEY, token);
+      else localStorage.removeItem(ADMIN_TOKEN_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  },
+  clearToken: () => window.GoldenAPI.setToken(''),
+
   async request(url, options = {}) {
+    const token = window.GoldenAPI.getToken();
+    const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
     const res = await fetch(url, {
-      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
       ...options,
+      headers,
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data.error || `Erro HTTP ${res.status}`);
+      const err = new Error(data.error || `Erro HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
     }
     return data;
   },
+
+  login: async (email, password) => {
+    const data = await window.GoldenAPI.request('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+    window.GoldenAPI.setToken(data.token);
+    return data;
+  },
+  me: () => window.GoldenAPI.request('/api/auth/me'),
 
   listKahoots: () => window.GoldenAPI.request('/api/kahoots'),
   getKahoot: (id) => window.GoldenAPI.request(`/api/kahoots/${encodeURIComponent(id)}`),

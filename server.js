@@ -6,6 +6,7 @@ const path = require('node:path');
 const { DataStore } = require('./src/store');
 const { GameManager } = require('./src/gameManager');
 const { attachWebSocketServer } = require('./src/ws');
+const { AuthService } = require('./src/auth');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -57,6 +58,7 @@ function createApp(options = {}) {
   const dataDir = options.dataDir || process.env.DATA_DIR || path.join(__dirname, 'data');
   const publicDir = options.publicDir || path.join(__dirname, 'public');
   const store = new DataStore(dataDir);
+  const auth = new AuthService(options.auth);
   const gameManager = new GameManager(store, {
     introDurationMs: options.introDurationMs ?? 2500,
   });
@@ -76,6 +78,36 @@ function createApp(options = {}) {
             uptime: Math.round(process.uptime()),
             activeGames: gameManager.games.size,
           });
+        }
+
+        // Auth Routes (Public)
+        if (method === 'POST' && pathname === '/api/auth/login') {
+          const body = await readBody(req);
+          const result = auth.authenticate(body.email, body.password);
+          if (!result) {
+            return sendJson(res, 401, { error: 'Email ou password incorretos.' });
+          }
+          return sendJson(res, 200, result);
+        }
+        if (method === 'GET' && pathname === '/api/auth/me') {
+          const user = auth.extractFromRequest(req);
+          if (!user) {
+            return sendJson(res, 401, { error: 'Sessão inválida ou expirada.' });
+          }
+          return sendJson(res, 200, { user: { email: user.email, role: user.role } });
+        }
+
+        // Public Game PIN lookup for players
+        const gameMatch = pathname.match(/^\/api\/games\/([^/]+)$/);
+        if (gameMatch && method === 'GET') {
+          const info = gameManager.getGameInfo(decodeURIComponent(gameMatch[1]));
+          return info ? sendJson(res, 200, { game: info }) : sendJson(res, 404, { error: 'PIN inválido ou jogo não encontrado' });
+        }
+
+        // Admin-protected routes
+        const adminUser = auth.extractFromRequest(req);
+        if (!adminUser) {
+          return sendJson(res, 401, { error: 'Autenticação de administrador necessária.' });
         }
 
         // Kahoots CRUD
@@ -125,16 +157,11 @@ function createApp(options = {}) {
           return copy ? sendJson(res, 201, { kahoot: copy }) : sendJson(res, 404, { error: 'Kahoot não encontrado' });
         }
 
-        // Games API
+        // Games API (Admin host creation)
         if (method === 'POST' && pathname === '/api/games') {
           const body = await readBody(req);
           const created = gameManager.createGame(body.kahootId, body.options || {});
           return sendJson(res, 201, created);
-        }
-        const gameMatch = pathname.match(/^\/api\/games\/([^/]+)$/);
-        if (gameMatch && method === 'GET') {
-          const info = gameManager.getGameInfo(decodeURIComponent(gameMatch[1]));
-          return info ? sendJson(res, 200, { game: info }) : sendJson(res, 404, { error: 'PIN inválido ou jogo não encontrado' });
         }
 
         // Reports API
