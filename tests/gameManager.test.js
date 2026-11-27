@@ -179,4 +179,38 @@ describe('GameManager', () => {
     assert.equal(resMsg.counts.length, 6);
     assert.deepEqual(resMsg.counts, [0, 0, 0, 0, 1, 1]);
   });
+
+  it('allows only host/admin to step back (host:prev) and cancel presentation (host:cancel)', () => {
+    const created = gm.createGame('golden-demo-1');
+    const hostWs = makeMockSocket();
+    gm.authenticateHost(created.pin, created.hostToken, hostWs);
+
+    const p1 = makeMockSocket();
+    gm.joinPlayer({ pin: created.pin, nickname: 'Joao', wsClient: p1 });
+
+    // Start -> Q1 -> answer -> results -> scoreboard
+    gm.handleMessage(hostWs, JSON.stringify({ type: 'host:start' }));
+    gm.handleMessage(p1, JSON.stringify({ type: 'player:answer', answerIndex: 1 }));
+    gm.handleMessage(hostWs, JSON.stringify({ type: 'host:next' }));
+    assert.equal(gm.games.get(created.pin).phase, 'scoreboard');
+
+    // Player tries host:prev / host:cancel -> ignored
+    gm.handleMessage(p1, JSON.stringify({ type: 'host:prev' }));
+    gm.handleMessage(p1, JSON.stringify({ type: 'host:cancel' }));
+    assert.equal(gm.games.get(created.pin).phase, 'scoreboard');
+
+    // Host steps back: scoreboard -> question_results -> question -> lobby
+    gm.handleMessage(hostWs, JSON.stringify({ type: 'host:prev' }));
+    assert.equal(gm.games.get(created.pin).phase, 'question_results');
+    gm.handleMessage(hostWs, JSON.stringify({ type: 'host:prev' }));
+    assert.equal(gm.games.get(created.pin).phase, 'question');
+    gm.handleMessage(hostWs, JSON.stringify({ type: 'host:prev' }));
+    assert.equal(gm.games.get(created.pin).phase, 'lobby');
+
+    // Host cancels presentation
+    gm.handleMessage(hostWs, JSON.stringify({ type: 'host:cancel' }));
+    assert.equal(gm.games.has(created.pin), false);
+    assert.equal(p1.sent.some((m) => m.type === 'game:cancelled'), true);
+    assert.equal(hostWs.sent.some((m) => m.type === 'host:cancelled'), true);
+  });
 });

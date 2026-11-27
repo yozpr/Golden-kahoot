@@ -617,7 +617,7 @@
               <button class="btn btn-gold" id="btn-host-start" ${hs.players.length === 0 ? 'disabled' : ''}>
                 ▶ Começar (${hs.totalQuestions} perguntas)
               </button>
-              <button class="btn btn-red" id="btn-host-exit">Sair</button>
+              <button class="btn btn-red" id="btn-host-cancel">✕ Cancelar Apresentação</button>
             </div>
           </div>
 
@@ -654,7 +654,11 @@
               ${q.points === 2000 ? ' · ⚡ PONTOS A DOBRAR' : q.points === 0 ? ' · 📊 SONDAGEM' : ''}
             </div>
             <h1 style="font-size:clamp(28px,4vw,46px);font-weight:900;max-width:850px;">${esc(q.title)}</h1>
-            <button id="btn-host-skip" class="btn btn-ghost btn-sm">Avançar já →</button>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
+              <button id="btn-host-prev" class="btn btn-ghost btn-sm">⬅ Recuar</button>
+              <button id="btn-host-skip" class="btn btn-ghost btn-sm">Avançar já →</button>
+              <button id="btn-host-cancel" class="btn btn-red btn-sm">✕ Cancelar Apresentação</button>
+            </div>
           </div>
         </div>
       `;
@@ -665,11 +669,13 @@
       return `
         <div class="host-shell">
           <div class="host-question-screen">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
               <span style="font-weight:800;">PIN: ${esc(hs.pin)} · Pergunta ${hs.questionIndex + 1}/${hs.totalQuestions}</span>
-              <div style="display:flex;gap:8px;">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button id="btn-host-prev" class="btn btn-ghost btn-sm">⬅ Recuar</button>
                 <button id="btn-host-skip" class="btn btn-ghost btn-sm">Saltar / Terminar Tempo →</button>
-                <button id="btn-host-end" class="btn btn-red btn-sm">Terminar Jogo</button>
+                <button id="btn-host-end" class="btn btn-ghost btn-sm">Terminar Jogo</button>
+                <button id="btn-host-cancel" class="btn btn-red btn-sm">✕ Cancelar</button>
               </div>
             </div>
 
@@ -691,11 +697,7 @@
             </div>
 
             ${
-              q.type === 'word_cloud'
-                ? `<div style="background:#f5f0ff;border:2px dashed #46178f;border-radius:10px;padding:16px;color:#25076b;font-weight:700;">
-                     ☁️ <strong>Modo Nuvem de Palavras:</strong> Os jogadores escrevem livremente uma palavra ou expressão curta. As palavras iguais são contadas automaticamente (sem distinção de maiúsculas) e apresentadas por ordem descendente de frequência.
-                   </div>`
-                : q.type === 'type_answer' || q.type === 'word_cloud'
+              q.type === 'type_answer' || q.type === 'word_cloud'
                 ? `<div class="question-header-card" style="background:rgba(255,255,255,0.14);color:#fff;">
                      <h3 style="font-size:22px;">${q.type === 'word_cloud' ? '☁️ Os jogadores estão a enviar palavras para a Nuvem...' : 'Os jogadores estão a escrever a resposta nos seus dispositivos...'}</h3>
                    </div>`
@@ -727,11 +729,15 @@
       return `
         <div class="host-shell">
           <div class="host-question-screen">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
               <span style="font-weight:800;">Resultados · Pergunta ${hs.questionIndex + 1}/${hs.totalQuestions}</span>
-              <button id="btn-host-next" class="btn btn-gold">
-                ${res.isLastQuestion ? '🏆 Ver Pódio Final →' : 'Seguinte (Classificação) →'}
-              </button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button id="btn-host-prev" class="btn btn-ghost btn-sm">⬅ Recuar</button>
+                <button id="btn-host-next" class="btn btn-gold">
+                  ${res.isLastQuestion ? '🏆 Ver Pódio Final →' : 'Seguinte (Classificação) →'}
+                </button>
+                <button id="btn-host-cancel" class="btn btn-red btn-sm">✕ Cancelar</button>
+              </div>
             </div>
 
             <div class="question-header-card">
@@ -820,9 +826,13 @@
       return `
         <div class="host-shell">
           <div class="host-question-screen">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
               <h1 style="font-size:32px;font-weight:900;">🏆 Classificação</h1>
-              <button id="btn-host-next" class="btn btn-gold">Próxima Pergunta →</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button id="btn-host-prev" class="btn btn-ghost btn-sm">⬅ Recuar</button>
+                <button id="btn-host-next" class="btn btn-gold">Próxima Pergunta →</button>
+                <button id="btn-host-cancel" class="btn btn-red btn-sm">✕ Cancelar</button>
+              </div>
             </div>
             <div class="scoreboard-list">
               ${board
@@ -892,6 +902,7 @@
             </div>
 
             <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:16px;">
+              <button id="btn-host-prev" class="btn btn-ghost">⬅ Recuar</button>
               <button class="btn btn-gold" data-nav="reports">📊 Ver Relatório Guardado</button>
               <button class="btn btn-ghost" data-nav="library">📚 Voltar à Biblioteca</button>
             </div>
@@ -1557,6 +1568,20 @@
       btnHostEnd.addEventListener('click', () => state.hostWs?.sendJson({ type: 'host:end' }));
     }
 
+    const btnHostPrev = document.getElementById('btn-host-prev');
+    if (btnHostPrev) {
+      btnHostPrev.addEventListener('click', () => state.hostWs?.sendJson({ type: 'host:prev' }));
+    }
+
+    const btnHostCancel = document.getElementById('btn-host-cancel');
+    if (btnHostCancel) {
+      btnHostCancel.addEventListener('click', () => {
+        if (confirm('Cancelar a apresentação atual? Todos os jogadores serão desconectados da sala.')) {
+          state.hostWs?.sendJson({ type: 'host:cancel' });
+        }
+      });
+    }
+
     const btnHostExit = document.getElementById('btn-host-exit');
     if (btnHostExit) {
       btnHostExit.addEventListener('click', () => navigate('library'));
@@ -2020,10 +2045,11 @@
           return;
         }
 
-        if (msg.type === 'player:kicked') {
+        if (msg.type === 'player:kicked' || msg.type === 'game:cancelled') {
           toast(msg.message);
           disconnectPlayer();
           state.joinStep = 'pin';
+          state.joinPin = '';
           navigate('join');
           return;
         }
@@ -2095,6 +2121,11 @@
 
     const ws = window.GoldenAPI.connectWS(
       (msg) => {
+        if (msg.type === 'host:cancelled') {
+          toast(msg.message || 'Apresentação cancelada.');
+          navigate('library');
+          return;
+        }
         if (msg.type === 'host:state') {
           state.hostSession = msg.state;
           state.route = 'host';

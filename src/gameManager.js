@@ -396,6 +396,120 @@ class GameManager {
         this._finishGame(game);
         break;
       }
+      case 'host:cancel': {
+        this._cancelGame(game);
+        break;
+      }
+      case 'host:prev': {
+        this._stepBack(game);
+        break;
+      }
+    }
+  }
+
+  _cancelGame(game) {
+    this._clearTimers(game);
+    this._broadcastPlayers(game, () => ({
+      type: 'game:cancelled',
+      message: 'A apresentação foi cancelada pelo administrador.',
+    }));
+    this._broadcastHost(game, {
+      type: 'host:cancelled',
+      message: 'Apresentação cancelada.',
+    });
+    for (const player of game.players.values()) {
+      if (player.ws) this.socketToRole.delete(player.ws);
+    }
+    if (game.hostSocket) {
+      this.socketToRole.delete(game.hostSocket);
+    }
+    this.games.delete(game.pin);
+  }
+
+  _revertQuestionAnswers(game, qIndex) {
+    const q = game.questions[qIndex];
+    if (!q) return;
+    for (const player of game.players.values()) {
+      if (player.lastAnswer && player.lastAnswer.questionIndex === qIndex) {
+        player.score = Math.max(0, player.score - (player.lastAnswer.earned || 0));
+        if (player.lastAnswer.correct && q.type !== 'poll' && q.type !== 'word_cloud') {
+          player.correctCount = Math.max(0, player.correctCount - 1);
+        }
+        player.answeredCount = Math.max(0, player.answeredCount - 1);
+        player.lastAnswer = null;
+      }
+    }
+    if (game.questionStats.length > qIndex) {
+      game.questionStats.length = qIndex;
+    }
+  }
+
+  _stepBack(game) {
+    this._clearTimers(game);
+
+    if (game.phase === 'podium') {
+      if (game.lastQuestionResults) {
+        game.phase = 'question_results';
+        this._broadcastHost(game, game.lastQuestionResults.hostPayload);
+        this._broadcastPlayers(game, (p) => game.lastQuestionResults.playerPayloads.get(p.id) || {
+          type: 'game:question_results',
+          questionIndex: game.currentQuestionIndex,
+          questionType: game.questions[game.currentQuestionIndex]?.type,
+          answered: false,
+          correct: false,
+          earned: 0,
+          score: p.score,
+          streak: p.streak,
+          rank: 1,
+          totalPlayers: game.players.size,
+          correctAnswers: [],
+        });
+      } else {
+        game.phase = 'lobby';
+        game.currentQuestionIndex = -1;
+        this._broadcastHost(game, { type: 'host:state', state: this._buildHostState(game) });
+        this._broadcastPlayers(game, (p) => ({
+          type: 'player:joined',
+          player: this._publicPlayer(p),
+          game: { pin: game.pin, kahootTitle: game.kahootTitle, phase: 'lobby', options: game.options },
+          state: this._buildPlayerState(game, p),
+        }));
+      }
+      return;
+    }
+
+    if (game.phase === 'scoreboard') {
+      if (game.lastQuestionResults) {
+        game.phase = 'question_results';
+        this._broadcastHost(game, game.lastQuestionResults.hostPayload);
+        this._broadcastPlayers(game, (p) => game.lastQuestionResults.playerPayloads.get(p.id));
+      }
+      return;
+    }
+
+    if (game.phase === 'question_results') {
+      this._revertQuestionAnswers(game, game.currentQuestionIndex);
+      this._beginActiveQuestion(game);
+      return;
+    }
+
+    if (game.phase === 'question' || game.phase === 'question_intro') {
+      this._revertQuestionAnswers(game, game.currentQuestionIndex);
+      if (game.currentQuestionIndex > 0) {
+        game.currentQuestionIndex -= 1;
+        this._revertQuestionAnswers(game, game.currentQuestionIndex);
+        this._beginActiveQuestion(game);
+      } else {
+        game.phase = 'lobby';
+        game.currentQuestionIndex = -1;
+        this._broadcastHost(game, { type: 'host:state', state: this._buildHostState(game) });
+        this._broadcastPlayers(game, (p) => ({
+          type: 'player:joined',
+          player: this._publicPlayer(p),
+          game: { pin: game.pin, kahootTitle: game.kahootTitle, phase: 'lobby', options: game.options },
+          state: this._buildPlayerState(game, p),
+        }));
+      }
     }
   }
 
@@ -658,7 +772,7 @@ class GameManager {
 
     const leaderboard = this._getLeaderboard(game);
 
-    this._broadcastHost(game, {
+    const hostPayload = {
       type: 'game:question_results',
       questionIndex: game.currentQuestionIndex,
       totalQuestions: game.questions.length,
@@ -671,13 +785,14 @@ class GameManager {
       correctPlayers,
       totalAnswered,
       isLastQuestion: game.currentQuestionIndex >= game.questions.length - 1,
-    });
+    };
 
-    this._broadcastPlayers(game, (player) => {
+    const playerPayloads = new Map();
+    for (const player of game.players.values()) {
       const ans = player.lastAnswer;
       const answeredThis = ans && ans.questionIndex === game.currentQuestionIndex;
       const rank = leaderboard.findIndex((p) => p.id === player.id) + 1;
-      return {
+      playerPayloads.set(player.id, {
         type: 'game:question_results',
         questionIndex: game.currentQuestionIndex,
         questionType: q.type,
@@ -692,8 +807,13 @@ class GameManager {
           q.type === 'type_answer'
             ? q.acceptedAnswers || []
             : correctIndices.map((idx) => q.options[idx]?.text).filter(Boolean),
-      };
-    });
+      });
+    }
+
+    game.lastQuestionResults = { hostPayload, playerPayloads };
+
+    this._broadcastHost(game, hostPayload);
+    this._broadcastPlayers(game, (player) => playerPayloads.get(player.id));
   }
 
   _finishGame(game) {
