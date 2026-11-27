@@ -313,9 +313,14 @@ class DataStore {
 
     const rawQuestions = Array.isArray(input.questions) ? input.questions : [];
     const questions = rawQuestions.map((q, index) => {
-      const type = ['quiz', 'true_false', 'type_answer', 'poll'].includes(q.type) ? q.type : 'quiz';
+      const type = ['quiz', 'true_false', 'type_answer', 'poll', 'word_cloud'].includes(q.type) ? q.type : 'quiz';
       const timeLimit = Math.min(120, Math.max(5, Number(q.timeLimit) || 20));
-      const points = type === 'poll' ? 0 : [0, 1000, 2000].includes(Number(q.points)) ? Number(q.points) : 1000;
+      const points =
+        type === 'poll' || type === 'word_cloud'
+          ? 0
+          : [0, 1000, 2000].includes(Number(q.points))
+            ? Number(q.points)
+            : 1000;
       const base = {
         id: q.id ? String(q.id) : `q-${index + 1}-${crypto.randomUUID().slice(0, 4)}`,
         type,
@@ -325,7 +330,9 @@ class DataStore {
         points,
       };
 
-      if (type === 'type_answer') {
+      if (type === 'word_cloud') {
+        base.options = [];
+      } else if (type === 'type_answer') {
         const accepted = Array.isArray(q.acceptedAnswers)
           ? q.acceptedAnswers.map((a) => String(a).trim()).filter(Boolean)
           : [];

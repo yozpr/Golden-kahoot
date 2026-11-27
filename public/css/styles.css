@@ -1050,3 +1050,33 @@ body {
   background: #ffe680;
   box-shadow: 0 0 0 2px var(--gold-main);
 }
+
+/* Word Cloud Results */
+.word-cloud-box {
+  background: rgba(0, 0, 0, 0.28);
+  border-radius: 14px;
+  padding: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 14px 20px;
+}
+
+.word-cloud-pill {
+  background: rgba(255, 255, 255, 0.14);
+  border: 2px solid rgba(255, 215, 0, 0.35);
+  color: var(--white);
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.word-cloud-pill.top {
+  background: linear-gradient(135deg, var(--gold-bright), var(--gold-main));
+  color: var(--purple-dark);
+  border-color: var(--white);
+}

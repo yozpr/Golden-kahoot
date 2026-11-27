@@ -449,7 +449,11 @@ class GameManager {
     let choiceIndex = null;
     let textAnswer = null;
 
-    if (q.type === 'type_answer') {
+    if (q.type === 'word_cloud') {
+      textAnswer = String(msg.text || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+      if (!textAnswer) return;
+      correct = true;
+    } else if (q.type === 'type_answer') {
       textAnswer = String(msg.text || '').trim();
       const norm = textAnswer.toLowerCase();
       correct = (q.acceptedAnswers || []).some((ans) => ans.trim().toLowerCase() === norm);
@@ -463,7 +467,8 @@ class GameManager {
       correct = Boolean(q.options[choiceIndex]?.correct);
     }
 
-    if (q.type !== 'poll') {
+    const noPointsType = q.type === 'poll' || q.type === 'word_cloud';
+    if (!noPointsType) {
       if (correct) {
         player.streak += 1;
         player.bestStreak = Math.max(player.bestStreak, player.streak);
@@ -474,7 +479,7 @@ class GameManager {
     }
     player.answeredCount += 1;
 
-    const earned = q.type === 'poll'
+    const earned = noPointsType
       ? 0
       : calculateScore({
           correct,
@@ -603,6 +608,7 @@ class GameManager {
     const q = game.questions[game.currentQuestionIndex];
     const counts = q.options ? new Array(q.options.length).fill(0) : [];
     const textAnswers = [];
+    const wordMap = new Map(); // normalized -> { word, count }
     let correctPlayers = 0;
     let totalAnswered = 0;
 
@@ -616,11 +622,24 @@ class GameManager {
         }
         if (ans.textAnswer !== null) {
           textAnswers.push({ text: ans.textAnswer, correct: ans.correct });
+          if (q.type === 'word_cloud') {
+            const key = ans.textAnswer.trim().replace(/\s+/g, ' ').toLowerCase();
+            if (key) {
+              if (!wordMap.has(key)) {
+                wordMap.set(key, { word: ans.textAnswer.trim().replace(/\s+/g, ' '), count: 0 });
+              }
+              wordMap.get(key).count += 1;
+            }
+          }
         }
-      } else if (q.type !== 'poll') {
+      } else if (q.type !== 'poll' && q.type !== 'word_cloud') {
         player.streak = 0;
       }
     }
+
+    const wordCounts = Array.from(wordMap.values()).sort(
+      (a, b) => b.count - a.count || a.word.localeCompare(b.word)
+    );
 
     const correctIndices = q.options
       ? q.options.map((o, idx) => (o.correct ? idx : -1)).filter((idx) => idx >= 0)
@@ -634,6 +653,7 @@ class GameManager {
       correctPlayers,
       accuracy: totalAnswered > 0 ? Math.round((correctPlayers / totalAnswered) * 100) : 0,
       counts,
+      wordCounts,
     });
 
     const leaderboard = this._getLeaderboard(game);
@@ -647,6 +667,7 @@ class GameManager {
       correctIndices,
       acceptedAnswers: q.acceptedAnswers || [],
       textAnswers,
+      wordCounts,
       correctPlayers,
       totalAnswered,
       isLastQuestion: game.currentQuestionIndex >= game.questions.length - 1,

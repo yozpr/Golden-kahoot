@@ -106,4 +106,37 @@ describe('GameManager', () => {
     assert.equal(p1Ws.sent.some((m) => m.type === 'player:profile_updated' && m.player.avatar === '🚀'), true);
     assert.equal(hostWs.sent.some((m) => m.type === 'host:players' && m.players[0].nickname === 'SuperJoao'), true);
   });
+
+  it('aggregates word_cloud answers case-insensitively in descending order', () => {
+    const custom = store.saveKahoot({
+      title: 'Word Cloud Test',
+      questions: [
+        { type: 'word_cloud', title: 'Uma palavra sobre a equipa?', timeLimit: 20, points: 0 },
+      ],
+    });
+    const created = gm.createGame(custom.id);
+    const hostWs = makeMockSocket();
+    gm.authenticateHost(created.pin, created.hostToken, hostWs);
+
+    const players = ['A', 'B', 'C', 'D', 'E'].map((nick) => {
+      const ws = makeMockSocket();
+      gm.joinPlayer({ pin: created.pin, nickname: nick, wsClient: ws });
+      return ws;
+    });
+
+    gm.handleMessage(hostWs, JSON.stringify({ type: 'host:start' }));
+    gm.handleMessage(players[0], JSON.stringify({ type: 'player:answer', text: 'Foco' }));
+    gm.handleMessage(players[1], JSON.stringify({ type: 'player:answer', text: 'união' }));
+    gm.handleMessage(players[2], JSON.stringify({ type: 'player:answer', text: 'foco' }));
+    gm.handleMessage(players[3], JSON.stringify({ type: 'player:answer', text: 'FOCO' }));
+    gm.handleMessage(players[4], JSON.stringify({ type: 'player:answer', text: 'União' }));
+
+    const resMsg = hostWs.sent.find((m) => m.type === 'game:question_results');
+    assert.ok(resMsg);
+    assert.equal(resMsg.wordCounts.length, 2);
+    assert.equal(resMsg.wordCounts[0].count, 3);
+    assert.equal(resMsg.wordCounts[0].word.toLowerCase(), 'foco');
+    assert.equal(resMsg.wordCounts[1].count, 2);
+    assert.equal(resMsg.wordCounts[1].word.toLowerCase(), 'união');
+  });
 });

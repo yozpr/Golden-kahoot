@@ -451,7 +451,8 @@
       }
 
       const q = ps.currentQuestion;
-      if (q && q.type === 'type_answer') {
+      if (q && (q.type === 'type_answer' || q.type === 'word_cloud')) {
+        const isCloud = q.type === 'word_cloud';
         return `
           <div class="player-shell">
             ${topbar}
@@ -459,8 +460,8 @@
               <div style="font-weight:800;color:var(--gold-bright);">Tempo: <span id="player-timer-val">${state.playerSecondsLeft}</span>s</div>
               <h2 style="font-size:24px;font-weight:900;max-width:560px;">${esc(q.title)}</h2>
               <form id="form-type-answer" class="join-card" style="max-width:400px;">
-                <input id="input-type-answer" class="join-input" type="text" placeholder="Escreve a tua resposta..." autofocus />
-                <button type="submit" class="btn btn-gold">Submeter Resposta</button>
+                <input id="input-type-answer" class="join-input" type="text" maxlength="60" placeholder="${isCloud ? 'Escreve uma palavra ou ideia...' : 'Escreve a tua resposta...'}" autofocus />
+                <button type="submit" class="btn btn-gold">${isCloud ? '☁️ Enviar para a Nuvem' : 'Submeter Resposta'}</button>
               </form>
             </div>
           </div>
@@ -495,17 +496,19 @@
     if (ps.phase === 'question_results') {
       const res = ps.lastResult || {};
       const isPoll = res.questionType === 'poll';
-      const cls = isPoll ? '' : res.correct ? 'feedback-screen-correct' : 'feedback-screen-wrong';
+      const isCloud = res.questionType === 'word_cloud';
+      const noPoints = isPoll || isCloud;
+      const cls = noPoints ? '' : res.correct ? 'feedback-screen-correct' : 'feedback-screen-wrong';
       return `
         <div class="player-shell ${cls}">
           ${topbar}
           <div class="player-center-screen">
-            <div style="font-size:64px;">${isPoll ? '📊' : res.correct ? '✅' : '❌'}</div>
+            <div style="font-size:64px;">${isCloud ? '☁️' : isPoll ? '📊' : res.correct ? '✅' : '❌'}</div>
             <h1 style="font-size:36px;font-weight:900;">
-              ${isPoll ? 'Voto registado!' : res.correct ? 'Correto!' : res.answered ? 'Incorreto!' : 'Tempo esgotado!'}
+              ${isCloud ? 'Palavra enviada!' : isPoll ? 'Voto registado!' : res.correct ? 'Correto!' : res.answered ? 'Incorreto!' : 'Tempo esgotado!'}
             </h1>
             ${
-              res.correct && !isPoll
+              res.correct && !noPoints
                 ? `<div style="background:rgba(0,0,0,0.3);padding:12px 28px;border-radius:10px;font-size:26px;font-weight:900;">+ ${res.earned} pontos</div>`
                 : ''
             }
@@ -515,7 +518,7 @@
                 : ''
             }
             ${
-              !res.correct && !isPoll && res.correctAnswers?.length
+              !res.correct && !noPoints && res.correctAnswers?.length
                 ? `<div style="font-size:15px;opacity:0.9;">Resposta certa: <strong>${esc(res.correctAnswers.join(', '))}</strong></div>`
                 : ''
             }
@@ -664,7 +667,7 @@
 
             <div class="question-header-card">
               <div class="question-meta">
-                ${q.type === 'true_false' ? 'Verdadeiro ou Falso' : q.type === 'type_answer' ? 'Resposta Escrita' : q.type === 'poll' ? 'Sondagem' : 'Quiz'}
+                ${q.type === 'true_false' ? 'Verdadeiro ou Falso' : q.type === 'type_answer' ? 'Resposta Escrita' : q.type === 'poll' ? 'Sondagem' : q.type === 'word_cloud' ? '☁️ Nuvem de Palavras' : 'Quiz'}
                 ${q.points === 2000 ? ' · ⚡ Pontos a Dobrar!' : ''}
               </div>
               <div class="question-title">${esc(q.title)}</div>
@@ -680,9 +683,13 @@
             </div>
 
             ${
-              q.type === 'type_answer'
+              q.type === 'word_cloud'
+                ? `<div style="background:#f5f0ff;border:2px dashed #46178f;border-radius:10px;padding:16px;color:#25076b;font-weight:700;">
+                     ☁️ <strong>Modo Nuvem de Palavras:</strong> Os jogadores escrevem livremente uma palavra ou expressão curta. As palavras iguais são contadas automaticamente (sem distinção de maiúsculas) e apresentadas por ordem descendente de frequência.
+                   </div>`
+                : q.type === 'type_answer' || q.type === 'word_cloud'
                 ? `<div class="question-header-card" style="background:rgba(255,255,255,0.14);color:#fff;">
-                     <h3 style="font-size:22px;">Os jogadores estão a escrever a resposta nos seus dispositivos...</h3>
+                     <h3 style="font-size:22px;">${q.type === 'word_cloud' ? '☁️ Os jogadores estão a enviar palavras para a Nuvem...' : 'Os jogadores estão a escrever a resposta nos seus dispositivos...'}</h3>
                    </div>`
                 : `<div class="options-grid">
                      ${(q.options || [])
@@ -722,12 +729,43 @@
             <div class="question-header-card">
               <div class="question-title">${esc(q.title)}</div>
               <div style="margin-top:8px;font-weight:800;color:#46178f;">
-                ${res.correctPlayers || 0} de ${res.totalAnswered || 0} acertaram
+                ${q.type === 'word_cloud' ? `${res.totalAnswered || 0} palavras enviadas` : `${res.correctPlayers || 0} de ${res.totalAnswered || 0} acertaram`}
               </div>
             </div>
 
             ${
-              q.type === 'type_answer'
+              q.type === 'word_cloud'
+                ? (() => {
+                    const wc = res.wordCounts || [];
+                    const maxW = Math.max(1, ...wc.map((w) => w.count));
+                    return `
+                      <div class="word-cloud-box">
+                        ${
+                          wc.length === 0
+                            ? '<p style="opacity:0.8;">Nenhuma palavra enviada.</p>'
+                            : wc
+                                .map((w, i) => {
+                                  const fontSize = Math.round(16 + (w.count / maxW) * 24);
+                                  return `<span class="word-cloud-pill ${i === 0 ? 'top' : ''}" style="font-size:${fontSize}px;">${esc(w.word)} <span style="opacity:0.8;font-size:14px;">(${w.count})</span></span>`;
+                                })
+                                .join('')
+                        }
+                      </div>
+                      <div class="scoreboard-list">
+                        ${wc
+                          .map(
+                            (w, i) => `
+                          <div class="scoreboard-row ${i === 0 ? 'top-1' : ''}">
+                            <span>#${i + 1} ${esc(w.word)}</span>
+                            <span>${w.count} ${w.count === 1 ? 'vez' : 'vezes'}</span>
+                          </div>
+                        `
+                          )
+                          .join('')}
+                      </div>
+                    `;
+                  })()
+                : q.type === 'type_answer'
                 ? `<div class="question-header-card" style="background:rgba(255,255,255,0.14);color:#fff;">
                      <div style="font-size:14px;font-weight:800;color:var(--gold-bright);">RESPOSTAS ACEITES</div>
                      <div style="font-size:28px;font-weight:900;margin:8px 0;">${esc((res.acceptedAnswers || []).join(' / '))}</div>
@@ -1096,6 +1134,7 @@
                   <option value="true_false" ${q.type === 'true_false' ? 'selected' : ''}>Verdadeiro ou Falso</option>
                   <option value="type_answer" ${q.type === 'type_answer' ? 'selected' : ''}>Resposta Escrita</option>
                   <option value="poll" ${q.type === 'poll' ? 'selected' : ''}>Sondagem (Sem pontos)</option>
+                  <option value="word_cloud" ${q.type === 'word_cloud' ? 'selected' : ''}>☁️ Nuvem de Palavras (Livre)</option>
                 </select>
               </div>
               <div class="form-group">
@@ -1108,7 +1147,7 @@
               </div>
               <div class="form-group">
                 <label>Pontos</label>
-                <select id="ed-q-points" class="form-control" ${q.type === 'poll' ? 'disabled' : ''}>
+                <select id="ed-q-points" class="form-control" ${q.type === 'poll' || q.type === 'word_cloud' ? 'disabled' : ''}>
                   <option value="1000" ${Number(q.points) === 1000 ? 'selected' : ''}>Padrão (1000)</option>
                   <option value="2000" ${Number(q.points) === 2000 ? 'selected' : ''}>Dobro (2000)</option>
                   <option value="0" ${Number(q.points) === 0 ? 'selected' : ''}>Sem pontos (0)</option>
@@ -1127,7 +1166,11 @@
             </div>
 
             ${
-              q.type === 'type_answer'
+              q.type === 'word_cloud'
+                ? `<div style="background:#f5f0ff;border:2px dashed #46178f;border-radius:10px;padding:16px;color:#25076b;font-weight:700;">
+                     ☁️ <strong>Modo Nuvem de Palavras:</strong> Os jogadores escrevem livremente uma palavra ou expressão curta. As palavras iguais são contadas automaticamente (sem distinção de maiúsculas) e apresentadas por ordem descendente de frequência.
+                   </div>`
+                : q.type === 'type_answer'
                 ? `<div class="form-group">
                      <label>Respostas Aceites (separadas por vírgula, sem distinção de maiúsculas)</label>
                      <input id="ed-q-accepted" class="form-control" value="${esc((q.acceptedAnswers || []).join(', '))}" />
