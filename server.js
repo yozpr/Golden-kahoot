@@ -231,9 +231,14 @@ if (require.main === module) {
   const PORT = Number(process.env.PORT) || 3000;
   const HOST = process.env.HOST || '0.0.0.0';
   const app = createApp();
-  app.server.listen(PORT, HOST, () => {
-    console.log(`GOLDEN-Kahoot server running at http://${HOST}:${PORT}`);
-  });
+  app.store
+    .initFromCloud()
+    .catch(() => {})
+    .finally(() => {
+      app.server.listen(PORT, HOST, () => {
+        console.log(`GOLDEN-Kahoot server running at http://${HOST}:${PORT}`);
+      });
+    });
 }
 
 module.exports = { createApp };

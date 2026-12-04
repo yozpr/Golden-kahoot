@@ -185,16 +185,94 @@ class DataStore {
     this.dataDir = dataDir || path.join(process.cwd(), 'data');
     this.kahootsPath = path.join(this.dataDir, 'kahoots.json');
     this.reportsPath = path.join(this.dataDir, 'reports.json');
+    this.githubToken = process.env.GITHUB_TOKEN || '';
+    this.githubRepo = process.env.GITHUB_REPO || ''; // e.g. yozpr/Golden-kahoot
+    this.githubBranch = process.env.GITHUB_DATA_BRANCH || 'data';
+    this._cloudShas = new Map();
     this._ensureInit();
+  }
+
+  async initFromCloud() {
+    if (!this.githubToken || !this.githubRepo) return;
+    await this._pullCloudFile('kahoots.json', this.kahootsPath);
+    await this._pullCloudFile('reports.json', this.reportsPath);
+  }
+
+  async _pullCloudFile(filename, localPath) {
+    try {
+      const url = `https://api.github.com/repos/${this.githubRepo}/contents/${filename}?ref=${encodeURIComponent(this.githubBranch)}`;
+      const res = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${this.githubToken}`,
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'GOLDEN-Kahoot',
+        },
+      });
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json.sha) this._cloudShas.set(filename, json.sha);
+      if (json.content) {
+        const decoded = Buffer.from(json.content, 'base64').toString('utf8');
+        const parsed = JSON.parse(decoded);
+        if (Array.isArray(parsed)) {
+          this._writeJsonLocalOnly(localPath, parsed);
+        }
+      }
+    } catch {
+      // Non-fatal: fallback to local file
+    }
+  }
+
+  async _pushCloudFile(filename, data) {
+    if (!this.githubToken || !this.githubRepo) return;
+    try {
+      const url = `https://api.github.com/repos/${this.githubRepo}/contents/${filename}`;
+      let sha = this._cloudShas.get(filename);
+      if (!sha) {
+        const getRes = await fetch(`${url}?ref=${encodeURIComponent(this.githubBranch)}`, {
+          headers: {
+            Authorization: `Bearer ${this.githubToken}`,
+            Accept: 'application/vnd.github+json',
+            'User-Agent': 'GOLDEN-Kahoot',
+          },
+        });
+        if (getRes.ok) {
+          const existing = await getRes.json();
+          sha = existing.sha;
+        }
+      }
+      const body = {
+        message: `Sync ${filename} from GOLDEN-Kahoot`,
+        content: Buffer.from(JSON.stringify(data, null, 2), 'utf8').toString('base64'),
+        branch: this.githubBranch,
+        ...(sha ? { sha } : {}),
+      };
+      const putRes = await fetch(url, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${this.githubToken}`,
+          Accept: 'application/vnd.github+json',
+          'Content-Type': 'application/json',
+          'User-Agent': 'GOLDEN-Kahoot',
+        },
+        body: JSON.stringify(body),
+      });
+      if (putRes.ok) {
+        const saved = await putRes.json();
+        if (saved?.content?.sha) this._cloudShas.set(filename, saved.content.sha);
+      }
+    } catch {
+      // Non-fatal
+    }
   }
 
   _ensureInit() {
     fs.mkdirSync(this.dataDir, { recursive: true });
     if (!fs.existsSync(this.kahootsPath)) {
-      this._writeJson(this.kahootsPath, DEFAULT_KAHOOTS);
+      this._writeJsonLocalOnly(this.kahootsPath, DEFAULT_KAHOOTS);
     }
     if (!fs.existsSync(this.reportsPath)) {
-      this._writeJson(this.reportsPath, []);
+      this._writeJsonLocalOnly(this.reportsPath, []);
     }
   }
 
@@ -207,10 +285,18 @@ class DataStore {
     }
   }
 
-  _writeJson(filePath, data) {
+  _writeJsonLocalOnly(filePath, data) {
     const tmp = `${filePath}.${crypto.randomUUID()}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
     fs.renameSync(tmp, filePath);
+  }
+
+  _writeJson(filePath, data) {
+    this._writeJsonLocalOnly(filePath, data);
+    const filename = path.basename(filePath);
+    if (filename === 'kahoots.json' || filename === 'reports.json') {
+      this._pushCloudFile(filename, data);
+    }
   }
 
   listKahoots() {

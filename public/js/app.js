@@ -225,13 +225,18 @@
       const data = await window.GoldenAPI.listKahoots();
       let serverKahoots = data.kahoots || [];
       const localKahoots = readLocalLibrary();
-      const serverIds = new Set(serverKahoots.map((k) => k.id));
-      const missingOnServer = localKahoots.filter((k) => k && k.id && !serverIds.has(k.id));
+      const serverById = new Map(serverKahoots.map((k) => [k.id, k]));
+      const toRestore = localKahoots.filter((k) => {
+        if (!k || !k.id) return false;
+        const srv = serverById.get(k.id);
+        if (!srv) return true;
+        return new Date(k.updatedAt || 0).getTime() > new Date(srv.updatedAt || 0).getTime();
+      });
 
-      if (missingOnServer.length > 0) {
-        const synced = await window.GoldenAPI.syncKahoots(missingOnServer);
+      if (toRestore.length > 0) {
+        const synced = await window.GoldenAPI.syncKahoots(toRestore);
         serverKahoots = synced.kahoots || serverKahoots;
-        toast(`${missingOnServer.length} quiz(zes) restaurado(s) na Biblioteca!`);
+        toast(`${toRestore.length} quiz(zes) restaurado(s) na Biblioteca!`);
       }
 
       state.kahoots = serverKahoots;
