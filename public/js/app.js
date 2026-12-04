@@ -58,6 +58,7 @@
     hostScoreboard: null,
     hostPodium: null,
     hostShowQR: false,
+    hostZoomQR: false,
     // Host launch modal
     hostModalKahoot: null,
     // Report detail modal
@@ -594,16 +595,17 @@
             <div style="text-align:left;">
               <div style="font-size:14px;font-weight:700;opacity:0.85;">Entra em</div>
               <div style="font-size:22px;font-weight:900;color:var(--gold-bright);">${esc(window.location.host)}</div>
-              <div style="margin-top:8px;display:flex;gap:8px;">
+              <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
                 <button class="btn btn-ghost btn-sm" id="btn-copy-pin">📋 Copiar Link</button>
                 <button class="btn btn-ghost btn-sm" id="btn-toggle-qr">${state.hostShowQR ? 'Ocultar QR' : '📱 Código QR'}</button>
+                <button class="btn btn-gold btn-sm" id="btn-zoom-qr">🔍 Ampliar QR</button>
               </div>
             </div>
             <div class="pin-box">
               <div class="pin-box-label">PIN do Jogo</div>
               <div class="pin-box-value">${esc(hs.pin.slice(0, 3))} ${esc(hs.pin.slice(3))}</div>
             </div>
-            ${state.hostShowQR ? `<div>${window.GoldenQR.renderSvg(joinUrl, 128)}</div>` : ''}
+            ${state.hostShowQR ? `<div id="qr-preview-box" style="cursor:pointer;" title="Clica para ampliar o QR Code">${window.GoldenQR.renderSvg(joinUrl, 128)}</div>` : ''}
           </div>
 
           <div class="lobby-controls">
@@ -641,6 +643,24 @@
             }
           </div>
         </div>
+        ${
+          state.hostZoomQR
+            ? `<div class="modal-backdrop" id="qr-zoom-backdrop">
+                 <div class="modal-card" style="max-width:460px;align-items:center;text-align:center;">
+                   <h2 style="font-size:22px;font-weight:900;color:var(--purple-dark);">Entra no GOLDEN-Kahoot!</h2>
+                   <div style="font-size:15px;font-weight:800;color:#666;">Aponta a câmara para o QR Code</div>
+                   <div style="padding:10px;background:#fff;border-radius:14px;box-shadow:var(--shadow-md);max-width:100%;">
+                     ${window.GoldenQR.renderSvg(joinUrl, 340)}
+                   </div>
+                   <div style="font-size:28px;font-weight:900;letter-spacing:3px;color:var(--purple-dark);">
+                     PIN: ${esc(hs.pin.slice(0, 3))} ${esc(hs.pin.slice(3))}
+                   </div>
+                   <div style="font-size:13px;color:#666;word-break:break-all;">${esc(joinUrl)}</div>
+                   <button class="btn btn-primary" id="btn-close-zoom-qr">Fechar</button>
+                 </div>
+               </div>`
+            : ''
+        }
       `;
     }
 
@@ -1529,6 +1549,32 @@
       });
     }
 
+    const openZoomQR = () => {
+      state.hostZoomQR = true;
+      render();
+    };
+    const btnZoomQR = document.getElementById('btn-zoom-qr');
+    if (btnZoomQR) btnZoomQR.addEventListener('click', openZoomQR);
+    const qrPreviewBox = document.getElementById('qr-preview-box');
+    if (qrPreviewBox) qrPreviewBox.addEventListener('click', openZoomQR);
+
+    const btnCloseZoomQR = document.getElementById('btn-close-zoom-qr');
+    if (btnCloseZoomQR) {
+      btnCloseZoomQR.addEventListener('click', () => {
+        state.hostZoomQR = false;
+        render();
+      });
+    }
+    const qrZoomBackdrop = document.getElementById('qr-zoom-backdrop');
+    if (qrZoomBackdrop) {
+      qrZoomBackdrop.addEventListener('click', (e) => {
+        if (e.target === qrZoomBackdrop) {
+          state.hostZoomQR = false;
+          render();
+        }
+      });
+    }
+
     const btnHostSound = document.getElementById('btn-host-sound');
     if (btnHostSound) {
       btnHostSound.addEventListener('click', () => {
@@ -2128,6 +2174,7 @@
     state.hostScoreboard = null;
     state.hostPodium = null;
     state.hostShowQR = true;
+    state.hostZoomQR = false;
 
     const ws = window.GoldenAPI.connectWS(
       (msg) => {
